@@ -1,95 +1,97 @@
 import logging
 import shutil
 import sys
-
-from textwrap import dedent
 from pathlib import Path
-from typing import Final, Literal, TypedDict, get_args
-from collections.abc import Callable
+from textwrap import dedent
+from typing import Final, Literal, TypedDict
 
-Avisos = Literal["OK", "ALERTA", "REVISION", "FAIL-DSK"]
+AlertStatus = Literal["OK", "ALERTA", "REVISION", "FAIL-DSK"]
 
 logging.basicConfig(
     level=logging.INFO,
-    format="%(asctime)s %(filename)s %(message)s"
+    format="%(asctime)s %(filename)s %(message)s",
 )
 logger: logging.Logger = logging.getLogger("DiskAudit")
 
-class ResultDisk(TypedDict):
+
+class DiskResult(TypedDict):
     path: str
-    total: str
-    use: str
-    free: str
-    perx: str
+    total_gib: str
+    used_gib: str
+    free_gib: str
+    used_pct: str
     alert: str
 
-class ResultRAM(TypedDict):
-    mem_t: int | float | str
-    mem_f: int | float | str
-    mem_u: int | float | str
-    perx: float | int | str
 
-def _llimt(value: int | float) -> float:
+class RamResult(TypedDict):
+    total_mem: int | float | str
+    free_mem: int | float | str
+    used_mem: int | float | str
+    used_pct: float | int | str
+
+
+def bytes_to_gib(size_bytes: int | float) -> float:
     try:
-        conv: Final[float] = round(value / (1024**3), 2)
+        gib_value: Final[float] = round(size_bytes / (1024 ** 3), 2)
     except TypeError as exc:
-        raise TypeError(f"Se esperaba un numero valido, se recibio: {value}") from exc
-    return conv
+        raise TypeError(f"Se esperaba un numero valido, se recibio: {size_bytes}") from exc
+    return gib_value
 
 
-def _storage_healt(state: Path | str) -> ResultDisk:
-    ruta: Path = Path(state)
-    uso_disco = shutil.disk_usage(ruta)
+def audit_disk_usage(target_path: Path | str) -> DiskResult:
+    disk_path: Path = Path(target_path)
+    disk_usage = shutil.disk_usage(disk_path)
 
-    _ttal: int = uso_disco.total
-    _ussg: int = uso_disco.used
-    _frr: int = uso_disco.free
-    _percent_uss: float = round((_ussg / _ttal) * 100, 2) if _ttal > 0 else 0.0
+    total_bytes: int = disk_usage.total
+    used_bytes: int = disk_usage.used
+    free_bytes: int = disk_usage.free
+    used_pct: float = round((used_bytes / total_bytes) * 100, 2) if total_bytes > 0 else 0.0
 
-    _res_stor: ResultDisk = {
-        "path": str(ruta),
-        "total": f"{_llimt(_ttal)}",
-        "use": f"{_llimt(_ussg)}",
-        "free": f"{_llimt(_frr)}",
-        "perx": f"{_percent_uss}",
-        "alert": "OK"
+    disk_report: DiskResult = {
+        "path": str(disk_path),
+        "total_gib": f"{bytes_to_gib(total_bytes)}",
+        "used_gib": f"{bytes_to_gib(used_bytes)}",
+        "free_gib": f"{bytes_to_gib(free_bytes)}",
+        "used_pct": f"{used_pct}",
+        "alert": "OK",
     }
 
-    estados: Avisos
-    if _percent_uss <= 40.0:
-        estados = "OK"
-        _res_stor["alert"] = estados
-    elif _percent_uss <= 60.0:
-        estados = "REVISION"
-        _res_stor["alert"] = estados
-    elif _percent_uss <= 80.0:
-        estados = "ALERTA"
-        _res_stor["alert"] = estados
+    alert_status: AlertStatus
+    if used_pct <= 40.0:
+        alert_status = "OK"
+        disk_report["alert"] = alert_status
+    elif used_pct <= 60.0:
+        alert_status = "REVISION"
+        disk_report["alert"] = alert_status
+    elif used_pct <= 80.0:
+        alert_status = "ALERTA"
+        disk_report["alert"] = alert_status
     else:
-        estados = "FAIL-DSK"
-        _res_stor["alert"] = estados
-    
-    return _res_stor
+        alert_status = "FAIL-DSK"
+        disk_report["alert"] = alert_status
 
-def _mappd(package: ResultDisk) -> str:
+    return disk_report
+
+
+def format_disk_report(report: DiskResult) -> str:
     return dedent(f"""\
-==========================================
-Auditor de disco activo y en recoleccion
-------------------------------------------
---------------DATOS OBTENIDOS-------------
-Ruta analizada: '{package["path"]}'
-Espacio total: {package["total"]} GiB
-Espacio agotado: {package["use"]} GiB
-Espacio libre: {package["free"]} GiB
-Porcentaje usado: {package["perx"]}%
-Estado de alerta: {package["alert"]} 
-------------------------------------------
-=========LECTURA DE DISCO COMPLETA========
-""")
+        ==========================================
+        Auditor de disco activo y en recoleccion
+        ------------------------------------------
+        --------------DATOS OBTENIDOS-------------
+        Ruta analizada: '{report["path"]}'
+        Espacio total: {report["total_gib"]} GiB
+        Espacio agotado: {report["used_gib"]} GiB
+        Espacio libre: {report["free_gib"]} GiB
+        Porcentaje usado: {report["used_pct"]}%
+        Estado de alerta: {report["alert"]}
+        ------------------------------------------
+        =========LECTURA DE DISCO COMPLETA========
+    """)
 
 
 if __name__ == "__main__":
-    _rtas: str = sys.argv[1] if len(sys.argv) >= 2 else "/"
-    states: ResultDisk = _storage_healt(Path(_rtas))
-    mens: str = _mappd(states)
-    print(mens)
+    target_path: str = sys.argv[1] if len(sys.argv) >= 2 else "/"
+    disk_report: DiskResult = audit_disk_usage(Path(target_path))
+    output: str = format_disk_report(disk_report)
+    print(output)
