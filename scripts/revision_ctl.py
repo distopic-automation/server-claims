@@ -93,7 +93,7 @@ def _audit_system(subserv: list[str]) -> Format:
         _agg_expd: EstadoServicio = obtener_estado(_ex_ejs.stdout)
         expd["results"][arg] = _agg_expd
 
-    expd["time"] = f"{datetime.now()}"
+    expd["time"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     return expd
 
 def _formatear_salida(ftx: Format) -> str:
