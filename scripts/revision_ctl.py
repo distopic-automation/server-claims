@@ -23,7 +23,7 @@ VERSION: Final[str] = "audit.0.0.1VTX"
 USER: Final[str] = getpass.getuser()
 
 class Format(TypedDict):
-    time: datetime
+    time: str
     results: dict[str, EstadoServicio]
     user: str
 
@@ -37,8 +37,8 @@ def _men_show() -> str:
         ejemplo: script.py 2 [servicio1 servicio2]
         --------------------------------------------
         Opciones:
-        -> 1: Leer servicios predefinidos
-        -> 2: Leer servicios enviados (ej: python3 audit.py 2 ssh nginx)
+        -> auto: Leer servicios predefinidos
+        -> set: Leer servicios enviados (ej: python3 audit.py 2 ssh nginx)
         """
     )
 
@@ -69,7 +69,7 @@ def obtener_estado(salida_systemctl: str) -> EstadoServicio:
 
 def _audit_system(subserv: list[str]) -> Format:
     expd: Format = {
-        "time": datetime.now(),
+        "time": "",
         "results": {},
         "user": USER
     }
@@ -93,16 +93,22 @@ def _audit_system(subserv: list[str]) -> Format:
         _agg_expd: EstadoServicio = obtener_estado(_ex_ejs.stdout)
         expd["results"][arg] = _agg_expd
 
-    expd["time"] = datetime.now()
+    expd["time"] = f"{datetime.now()}"
     return expd
 
 def _formatear_salida(ftx: Format) -> str:
-    return dedent(f"""\
+
+    print(dedent(f"""\
         Analisis completado ---------------------|
-        Datos obtenidos desde la sesion -> {ftx['time']}|
-        Usuario en ejecucion: {ftx['user']}-------------|
-        Resultados obtenidos: {ftx['results']} ----------|
-    """)
+        Datos obtenidos desde la sesion: {ftx['time']}|
+        Usuario en ejecucion: {ftx['user']} -------------|
+        Resultados obtenidos: 
+    """))
+    counter: int = 0
+    for k, v in ftx["results"].items():
+        print(f"{counter}. {k} : {v}")
+        counter += 1
+    return "\nFin de la ejecucion"
 
 def main() -> str:
     services: list[str] = ["ssh", "ufw", "nginx"]
